@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>الاتحاد للصرافة والحوالات – لوحة التحكم المالية</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+:root {
+  --dark: #0D2137; --mid: #1A3A5C; --gold: #DAA520; --gold-lt: #FFF8E1;
+  --green: #1B5E20; --green-lt: #E8F5E9; --red: #B71C1C; --red-lt: #FFEBEE;
+  --blue: #0D47A1; --blue-lt: #E3F2FD; --gray: #F5F5F5; --border: #E0E0E0;
+  --text: #212121; --sub: #757575; --white: #ffffff;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'Segoe UI',Tahoma,Arial,sans-serif;background:#F0F2F5;color:var(--text);direction:rtl;}
+
+/* ── Layout ── */
+.app{display:flex;min-height:100vh;}
+.sidebar{width:220px;background:var(--dark);color:white;position:fixed;top:0;right:0;height:100vh;overflow-y:auto;z-index:100;display:flex;flex-direction:column;}
+.main{margin-right:220px;flex:1;display:flex;flex-direction:column;min-height:100vh;}
+.topbar{background:var(--white);border-bottom:1px solid var(--border);padding:12px 24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;position:sticky;top:0;z-index:50;}
+.content{padding:20px 24px;flex:1;}
+
+/* ── Sidebar ── */
+.sidebar-logo{padding:18px 14px 14px;border-bottom:1px solid rgba(255,255,255,0.1);}
+.sidebar-logo h2{font-size:13px;color:var(--gold);font-weight:700;line-height:1.4;}
+.sidebar-logo p{font-size:10px;color:rgba(255,255,255,0.4);margin-top:3px;}
+.nav-section{padding:12px 0;}
+.nav-label{font-size:9px;color:rgba(255,255,255,0.35);padding:0 14px 6px;text-transform:uppercase;letter-spacing:1px;}
+.nav-item{display:flex;align-items:center;gap:8px;padding:10px 14px;cursor:pointer;font-size:12px;color:rgba(255,255,255,0.65);border-right:3px solid transparent;transition:.15s;}
+.nav-item:hover{background:rgba(255,255,255,0.07);color:white;}
+.nav-item.active{background:rgba(218,165,32,0.15);color:var(--gold);border-right-color:var(--gold);}
+.nav-item .icon{font-size:15px;width:18px;text-align:center;}
+.sidebar-footer{padding:12px 14px;margin-top:auto;border-top:1px solid rgba(255,255,255,0.08);}
+.sidebar-footer p{font-size:9px;color:rgba(255,255,255,0.3);text-align:center;}
+
+/* ── Topbar ── */
+.topbar-title{font-size:15px;font-weight:600;}
+.topbar-actions{display:flex;align-items:center;gap:10px;}
+.file-load-btn{padding:8px 16px;background:var(--gold);color:white;border:none;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;transition:.2s;}
+.file-load-btn:hover{background:#B8860B;}
+.file-input{display:none;}
+.cur-toggle{display:flex;background:#f0f0f0;border-radius:8px;padding:3px;gap:3px;}
+.cur-btn{padding:5px 12px;border-radius:6px;border:none;cursor:pointer;font-size:11px;font-weight:600;background:transparent;color:var(--sub);transition:.15s;}
+.cur-btn.active{background:white;color:var(--dark);box-shadow:0 1px 3px rgba(0,0,0,0.1);}
+.status-dot{width:8px;height:8px;border-radius:50%;background:#ccc;display:inline-block;margin-left:6px;}
+.status-dot.ok{background:#4CAF50;}
+.status-dot.loading{background:var(--gold);animation:pulse 1s infinite;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.exchange-badge{background:var(--gold-lt);color:var(--gold);padding:4px 10px;border-radius:6px;font-size:11px;font-weight:600;}
+
+/* ── Pages ── */
+.page{display:none;}.page.active{display:block;}
+
+/* ── Stat cards ── */
+.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
+.stat-card{background:white;border-radius:12px;padding:16px 18px;box-shadow:0 1px 4px rgba(0,0,0,0.06);}
+.stat-card .label{font-size:11px;color:var(--sub);margin-bottom:6px;display:flex;align-items:center;gap:5px;}
+.stat-card .value{font-size:22px;font-weight:700;}
+.stat-card .sub{font-size:11px;color:var(--sub);margin-top:4px;}
+.val-green{color:var(--green)}.val-red{color:var(--red)}.val-gold{color:#B8860B}.val-blue{color:var(--blue)}
+
+/* ── Cards ── */
+.card{background:white;border-radius:12px;padding:18px;box-shadow:0 1px 4px rgba(0,0,0,0.06);margin-bottom:16px;}
+.card-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--border);}
+.card-title{font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;color:var(--dark);}
+.two-cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+.three-cols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;}
+
+/* ── Table ── */
+.table-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+th{background:var(--gray);padding:9px 11px;text-align:right;font-size:11px;font-weight:600;color:var(--sub);border-bottom:1px solid var(--border);white-space:nowrap;}
+td{padding:9px 11px;border-bottom:1px solid #F5F5F5;vertical-align:middle;}
+tr:hover td{background:#FAFAFA;}
+tr:last-child td{border-bottom:none;}
+.badge{display:inline-flex;align-items:center;padding:2px 9px;border-radius:20px;font-size:10px;font-weight:600;}
+.badge-green{background:var(--green-lt);color:var(--green);}
+.badge-red{background:var(--red-lt);color:var(--red);}
+.badge-gold{background:var(--gold-lt);color:#B8860B;}
+.badge-blue{background:var(--blue-lt);color:var(--blue);}
+.badge-gray{background:var(--gray);color:var(--sub);}
+
+/* ── Progress ── */
+.progress-bar{height:6px;background:var(--border);border-radius:3px;overflow:hidden;margin-top:5px;}
+.progress-fill{height:100%;border-radius:3px;transition:width .5s;}
+
+/* ── Voucher link ── */
+.voc-link{color:var(--blue);text-decoration:none;font-size:11px;font-weight:600;display:inline-flex;align-items:center;gap:4px;padding:3px 8px;background:var(--blue-lt);border-radius:6px;transition:.15s;}
+.voc-link:hover{background:#BBDEFB;color:#1565C0;}
+
+/* ── Loader ── */
+.loader{display:flex;flex-direction:column;align-items:center;justify-content:center;height:60vh;gap:16px;}
+.loader .spinner{width:48px;height:48px;border:4px solid var(--border);border-top-color:var(--gold);border-radius:50%;animation:spin .8s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loader h3{font-size:14px;color:var(--sub);}
+.drop-zone{border:2px dashed var(--gold);border-radius:16px;padding:40px;text-align:center;cursor:pointer;background:var(--gold-lt);transition:.2s;margin:20px 0;}
+.drop-zone:hover{background:#FFF3CD;}
+.drop-zone h3{font-size:15px;color:#B8860B;margin-bottom:8px;}
+.drop-zone p{font-size:12px;color:var(--sub);}
+
+/* ── Month pills ── */
+.month-pills{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;}
+.m-pill{padding:5px 12px;border-radius:20px;font-size:11px;border:1px solid var(--border);cursor:pointer;background:white;color:var(--sub);transition:.15s;}
+.m-pill.active{background:var(--dark);color:white;border-color:var(--dark);}
+
+/* ── Chart container ── */
+.chart-box{position:relative;height:280px;}
+.chart-box-sm{position:relative;height:220px;}
+
+/* ── Empty state ── */
+.empty{text-align:center;padding:40px;color:var(--sub);font-size:13px;}
+
+@media(max-width:900px){
+  .sidebar{width:100%;height:auto;position:relative;}
+  .main{margin-right:0;}
+  .stats-grid{grid-template-columns:repeat(2,1fr);}
+  .two-cols,.three-cols{grid-template-columns:1fr;}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- SIDEBAR -->
+<div class="sidebar">
+  <div class="sidebar-logo">
+    <h2>🏦 الاتحاد للصرافة والحوالات</h2>
+    <p>لوحة التحكم المالية</p>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">الرئيسية</div>
+    <div class="nav-item active" onclick="nav('dashboard',this)"><span class="icon">📊</span> لوحة التحكم</div>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">دفاتر القيد</div>
+    <div class="nav-item" onclick="nav('journal',this)"><span class="icon">📒</span> دفتر القيود اليومية</div>
+    <div class="nav-item" onclick="nav('revenues',this)"><span class="icon">📈</span> الإيرادات</div>
+    <div class="nav-item" onclick="nav('expenses',this)"><span class="icon">📉</span> المصاريف</div>
+    <div class="nav-item" onclick="nav('salaries',this)"><span class="icon">💰</span> الرواتب</div>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">السجلات</div>
+    <div class="nav-item" onclick="nav('branches',this)"><span class="icon">🏪</span> الفروع</div>
+    <div class="nav-item" onclick="nav('employees',this)"><span class="icon">👥</span> الموظفون</div>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">التقارير</div>
+    <div class="nav-item" onclick="nav('monthly',this)"><span class="icon">📋</span> الملخص الشهري</div>
+  </div>
+  <div class="sidebar-footer">
+    <p>إعداد د. مجد عمران © 2026</p>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <!-- TOPBAR -->
+  <div class="topbar">
+    <div class="topbar-title" id="page-title">لوحة التحكم</div>
+    <div class="topbar-actions">
+      <div id="exchange-badge" class="exchange-badge">1 USD = 13,000 ل.س</div>
+      <div class="cur-toggle">
+        <button class="cur-btn active" onclick="setCur('usd',this)">USD $</button>
+        <button class="cur-btn" onclick="setCur('syp',this)">ل.س</button>
+      </div>
+      <label class="file-load-btn" for="xlsxInput">
+        📂 تحميل ملف Excel
+        <input type="file" id="xlsxInput" class="file-input" accept=".xlsx,.xls" onchange="loadFile(this)">
+      </label>
+      <span class="status-dot" id="statusDot"></span>
+    </div>
+  </div>
+
+  <!-- CONTENT -->
+  <div class="content">
+
+    <!-- WELCOME (no file) -->
+    <div id="page-welcome" class="page active">
+      <div class="drop-zone" onclick="document.getElementById('xlsxInput').click()"
+           ondragover="event.preventDefault()" ondrop="dropFile(event)">
+        <h3>📂 حمّل ملف Excel للبدء</h3>
+        <p>اسحب ملف <strong>الاتحاد_للصرافة_النظام_المحاسبي_v2.xlsx</strong> هنا أو انقر للاختيار</p>
+        <p style="margin-top:8px;font-size:11px;color:#aaa">يجب أن يكون الملف في نفس المجلد مع هذه الصفحة</p>
+      </div>
+    </div>
+
+    <!-- DASHBOARD -->
+    <div id="page-dashboard" class="page">
+      <div class="stats-grid" id="kpi-cards"></div>
+      <div class="two-cols">
+        <div class="card">
+          <div class="card-header"><div class="card-title">📊 الإيرادات مقابل المصاريف الشهرية</div>
+            <div class="month-pills" id="bar-month-pills" style="margin:0"></div>
+          </div>
+          <div class="chart-box"><canvas id="barChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">🍩 توزيع المصاريف</div>
+            <select id="pie-month-sel" onchange="renderPie()" style="font-size:11px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;"></select>
+          </div>
+          <div class="chart-box"><canvas id="pieChart"></canvas></div>
+        </div>
+      </div>
+      <div class="two-cols">
+        <div class="card">
+          <div class="card-header"><div class="card-title">📈 الإيرادات حسب المدينة</div></div>
+          <div id="city-bars"></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">📋 آخر 8 قيود</div></div>
+          <div class="table-wrap"><table id="recent-table">
+            <thead><tr><th>التاريخ</th><th>النوع</th><th>البيان</th><th>المبلغ</th><th>وثيقة</th></tr></thead>
+            <tbody id="recent-tbody"></tbody>
+          </table></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- JOURNAL -->
+    <div id="page-journal" class="page">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">📒 دفتر القيود اليومية</div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <input id="jnl-search" type="text" placeholder="بحث..." oninput="renderJournal()"
+              style="padding:6px 10px;border:1px solid var(--border);border-radius:8px;font-size:12px;width:180px">
+            <select id="jnl-type-filter" onchange="renderJournal()"
+              style="padding:6px 10px;border:1px solid var(--border);border-radius:8px;font-size:12px;">
+              <option value="">الكل</option>
+              <option>إيراد</option><option>مصروف</option><option>رواتب</option><option>تأمين فرع</option>
+            </select>
+            <select id="jnl-month-filter" onchange="renderJournal()"
+              style="padding:6px 10px;border:1px solid var(--border);border-radius:8px;font-size:12px;">
+              <option value="">كل الشهور</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>#</th><th>التاريخ</th><th>الشهر</th><th>النوع</th><th>البيان</th><th>الفئة</th><th>المبلغ</th><th>الفرع / الجهة</th><th>📎 وثيقة</th></tr></thead>
+          <tbody id="jnl-tbody"></tbody>
+        </table></div>
+        <div id="jnl-total" style="text-align:left;padding:10px 0 0;font-size:12px;color:var(--sub)"></div>
+      </div>
+    </div>
+
+    <!-- REVENUES -->
+    <div id="page-revenues" class="page">
+      <div class="stats-grid" id="rev-kpis"></div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">📈 قيود الإيرادات</div>
+          <select id="rev-month-filter" onchange="renderRevenues()"
+            style="padding:6px 10px;border:1px solid var(--border);border-radius:8px;font-size:12px;">
+            <option value="">كل الشهور</option>
+          </select>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>التاريخ</th><th>البيان</th><th>الفئة</th><th>المبلغ</th><th>الفرع</th><th>وثيقة</th></tr></thead>
+          <tbody id="rev-tbody"></tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <!-- EXPENSES -->
+    <div id="page-expenses" class="page">
+      <div class="stats-grid" id="exp-kpis"></div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">📉 قيود المصاريف</div>
+          <select id="exp-month-filter" onchange="renderExpenses()"
+            style="padding:6px 10px;border:1px solid var(--border);border-radius:8px;font-size:12px;">
+            <option value="">كل الشهور</option>
+          </select>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>التاريخ</th><th>البيان</th><th>الفئة</th><th>المبلغ</th><th>الجهة</th><th>وثيقة</th></tr></thead>
+          <tbody id="exp-tbody"></tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <!-- SALARIES -->
+    <div id="page-salaries" class="page">
+      <div class="card">
+        <div class="card-header"><div class="card-title">💰 كشف الرواتب</div>
+          <span id="sal-total-badge" class="badge badge-gold"></span>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>الاسم</th><th>الوظيفة</th><th>القسم</th><th>الأساسي</th><th>البدلات</th><th>الاستقطاعات</th><th>الصافي (USD)</th><th>الصافي (ل.س)</th></tr></thead>
+          <tbody id="sal-tbody"></tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <!-- BRANCHES -->
+    <div id="page-branches" class="page">
+      <div class="stats-grid" id="br-kpis"></div>
+      <div class="card">
+        <div class="card-header"><div class="card-title">🏪 سجل الفروع</div>
+          <input id="br-search" type="text" placeholder="بحث بالاسم أو المدينة..." oninput="renderBranches()"
+            style="padding:6px 10px;border:1px solid var(--border);border-radius:8px;font-size:12px;width:220px">
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>#</th><th>اسم الفرع</th><th>المدينة</th><th>الاشتراك (USD)</th><th>التأمين</th><th>الانضمام</th><th>الحالة</th></tr></thead>
+          <tbody id="br-tbody"></tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <!-- EMPLOYEES -->
+    <div id="page-employees" class="page">
+      <div class="card">
+        <div class="card-header"><div class="card-title">👥 سجل الموظفين</div>
+          <span id="emp-total-badge" class="badge badge-blue"></span>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>#</th><th>الاسم</th><th>الوظيفة</th><th>القسم</th><th>الراتب (USD)</th><th>الراتب (ل.س)</th><th>الحالة</th></tr></thead>
+          <tbody id="emp-tbody"></tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <!-- MONTHLY SUMMARY -->
+    <div id="page-monthly" class="page">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">📋 الملخص المالي الشهري 2026</div>
+          <div style="font-size:11px;color:var(--sub)">مُجمَّع من دفتر القيود</div>
+        </div>
+        <div class="table-wrap"><table id="monthly-table">
+          <thead><tr><th>الشهر</th><th>الإيرادات</th><th>المصاريف</th><th>الرواتب</th><th>إجمالي المصاريف</th><th>صافي الربح</th><th>صافي (ل.س)</th></tr></thead>
+          <tbody id="monthly-tbody"></tbody>
+          <tfoot><tr id="monthly-tfoot" style="background:var(--gold-lt);font-weight:600"></tr></tfoot>
+        </table></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="card-title">📊 مخطط الصافي الشهري</div></div>
+        <div class="chart-box"><canvas id="netChart"></canvas></div>
+      </div>
+    </div>
+
+  </div><!-- /content -->
+</div><!-- /main -->
+</div><!-- /app -->
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════
+let DATA = { journal:[], employees:[], branches:[], salaries:[], exchangeRate:13000 };
+let currency = 'usd';
+let charts = {};
+const MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const PALETTE = ['#1D9E75','#185FA5','#DAA520','#D85A30','#7F77DD','#D4537E','#639922','#888780','#E24B4A','#5DCAA5','#C0932F','#3A86FF'];
+
+// ═══════════════════════════════════════════════════════════════
+// FORMAT
+// ═══════════════════════════════════════════════════════════════
+function fmt(usd, forceUsd=false) {
+  if (!usd && usd !== 0) return '–';
+  const v = parseFloat(usd) || 0;
+  if (currency === 'syp' && !forceUsd) {
+    return Math.round(v * DATA.exchangeRate).toLocaleString('ar') + ' ل.س';
+  }
+  return '$' + v.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+function fmtUSD(v) { return '$' + (parseFloat(v)||0).toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+function fmtSYP(v) { return Math.round((parseFloat(v)||0)*DATA.exchangeRate).toLocaleString('ar') + ' ل.س'; }
+function setCur(c, btn) {
+  currency = c;
+  document.querySelectorAll('.cur-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  refreshActive();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// FILE LOADING
+// ═══════════════════════════════════════════════════════════════
+function loadFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => parseExcel(e.target.result);
+  reader.readAsArrayBuffer(file);
+}
+function dropFile(e) {
+  e.preventDefault();
+  const file = e.dataTransfer.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => parseExcel(ev.target.result);
+  reader.readAsArrayBuffer(file);
+}
+
+function parseExcel(buffer) {
+  document.getElementById('statusDot').className = 'status-dot loading';
+  try {
+    const wb = XLSX.read(buffer, { type:'array', cellDates:true });
+
+    // ── Exchange rate from الإعدادات ──────────────────────────
+    const cfgWs = wb.Sheets['الإعدادات'];
+    if (cfgWs && cfgWs['C7']) {
+      const v = parseFloat(cfgWs['C7'].v);
+      if (v > 0) DATA.exchangeRate = v;
+    }
+    document.getElementById('exchange-badge').textContent = `1 USD = ${DATA.exchangeRate.toLocaleString('ar')} ل.س`;
+
+    // ── Journal ──────────────────────────────────────────────
+    const jnlWs = wb.Sheets['دفتر القيود'];
+    if (jnlWs) {
+      const rows = XLSX.utils.sheet_to_json(jnlWs, { header:1, defval:'' });
+      DATA.journal = [];
+      for (let i = 3; i < rows.length; i++) {
+        const r = rows[i];
+        const amt = parseFloat(r[6]);
+        if (!amt && !r[4]) continue;
+        const dateVal = r[1];
+        let dateStr = '';
+        if (dateVal instanceof Date) {
+          dateStr = dateVal.toLocaleDateString('ar-SY');
+        } else if (typeof dateVal === 'string' && dateVal.trim()) {
+          dateStr = dateVal.trim();
+        } else if (typeof dateVal === 'number') {
+          // Excel serial date
+          const d = XLSX.SSF.parse_date_code(dateVal);
+          dateStr = `${String(d.d).padStart(2,'0')}/${String(d.m).padStart(2,'0')}/${d.y}`;
+        }
+        DATA.journal.push({
+          no: r[0], date: dateStr, month: r[2]||'', type: r[3]||'',
+          desc: r[4]||'', cat: r[5]||'', amount: isNaN(amt)?0:amt,
+          ref: r[7]||'', note: r[8]||'', docId: r[9]||''
+        });
+      }
+    }
+
+    // ── Employees ────────────────────────────────────────────
+    const empWs = wb.Sheets['الموظفون'];
+    if (empWs) {
+      const rows = XLSX.utils.sheet_to_json(empWs, { header:1, defval:'' });
+      DATA.employees = [];
+      for (let i = 3; i < rows.length; i++) {
+        const r = rows[i];
+        if (!r[1]) continue;
+        DATA.employees.push({
+          no:r[0], name:r[1], role:r[2], dept:r[3],
+          salary:parseFloat(r[4])||0, date:r[5], status:r[6]||'نشط'
+        });
+      }
+    }
+
+    // ── Branches ─────────────────────────────────────────────
+    const brWs = wb.Sheets['الفروع'];
+    if (brWs) {
+      const rows = XLSX.utils.sheet_to_json(brWs, { header:1, defval:'' });
+      DATA.branches = [];
+      for (let i = 3; i < rows.length; i++) {
+        const r = rows[i];
+        if (!r[1]) continue;
+        DATA.branches.push({
+          no:r[0], name:r[1], city:r[2], fee:parseFloat(r[3])||0,
+          insurance:parseFloat(r[4])||0, date:r[5], status:r[6]||'نشط', note:r[7]||''
+        });
+      }
+    }
+
+    // ── Salaries ─────────────────────────────────────────────
+    const salWs = wb.Sheets['كشف الرواتب'];
+    if (salWs) {
+      const rows = XLSX.utils.sheet_to_json(salWs, { header:1, defval:'' });
+      DATA.salaries = [];
+      for (let i = 4; i < rows.length; i++) {
+        const r = rows[i];
+        if (!r[1]) continue;
+        const net = parseFloat(r[7]);
+        if (isNaN(net) && !r[1]) continue;
+        DATA.salaries.push({
+          no:r[0], name:r[1], role:r[2], dept:r[3],
+          base:parseFloat(r[4])||0, allowance:parseFloat(r[5])||0,
+          deduction:parseFloat(r[6])||0, net:isNaN(net)?0:net,
+          note:r[9]||''
+        });
+      }
+    }
+
+    // Populate month filters
+    const months = [...new Set(DATA.journal.map(j=>j.month).filter(Boolean))];
+    ['jnl-month-filter','rev-month-filter','exp-month-filter'].forEach(id => {
+      const sel = document.getElementById(id);
+      const cur = sel.value;
+      while(sel.options.length > 1) sel.remove(1);
+      months.forEach(m => { const o = document.createElement('option'); o.value=o.textContent=m; sel.appendChild(o); });
+      if(cur) sel.value = cur;
+    });
+    // Pie month
+    const pieSel = document.getElementById('pie-month-sel');
+    pieSel.innerHTML = months.map(m=>`<option>${m}</option>`).join('');
+    if (months.includes('مايو')) pieSel.value = 'مايو';
+
+    document.getElementById('statusDot').className = 'status-dot ok';
+    document.getElementById('page-welcome').classList.remove('active');
+    nav('dashboard', document.querySelector('.nav-item'));
+
+  } catch(err) {
+    console.error(err);
+    document.getElementById('statusDot').className = 'status-dot';
+    alert('خطأ في قراءة الملف: ' + err.message);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════════════════════════════
+const PAGE_TITLES = {
+  dashboard:'لوحة التحكم', journal:'دفتر القيود اليومية',
+  revenues:'الإيرادات', expenses:'المصاريف', salaries:'كشف الرواتب',
+  branches:'الفروع', employees:'الموظفون', monthly:'الملخص الشهري'
+};
+let activePage = 'welcome';
+function nav(page, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  const p = document.getElementById('page-' + page);
+  if (p) p.classList.add('active');
+  if (el) el.classList.add('active');
+  document.getElementById('page-title').textContent = PAGE_TITLES[page] || page;
+  activePage = page;
+  renderPage(page);
+}
+function refreshActive() { renderPage(activePage); }
+function renderPage(page) {
+  if (!DATA.journal.length && page !== 'welcome') return;
+  if (page === 'dashboard') renderDashboard();
+  else if (page === 'journal') renderJournal();
+  else if (page === 'revenues') renderRevenues();
+  else if (page === 'expenses') renderExpenses();
+  else if (page === 'salaries') renderSalaries();
+  else if (page === 'branches') renderBranches();
+  else if (page === 'employees') renderEmployees();
+  else if (page === 'monthly') renderMonthly();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// AGGREGATION HELPERS
+// ═══════════════════════════════════════════════════════════════
+function filterJournal(type, month) {
+  return DATA.journal.filter(j =>
+    (!type || j.type === type) && (!month || j.month === month));
+}
+function sumAmount(arr) { return arr.reduce((s,j) => s + j.amount, 0); }
+function groupBy(arr, key) {
+  return arr.reduce((acc, item) => {
+    const k = item[key] || 'أخرى';
+    acc[k] = (acc[k] || 0) + item.amount;
+    return acc;
+  }, {});
+}
+
+function getMonthSummary(month) {
+  const rev = sumAmount(filterJournal('إيراد', month));
+  const exp = sumAmount(filterJournal('مصروف', month));
+  const sal = sumAmount(filterJournal('رواتب', month));
+  const ins = sumAmount(filterJournal('تأمين فرع', month));
+  return { rev: rev + ins, exp, sal, total_exp: exp + sal, net: rev + ins - exp - sal };
+}
+
+// ═══════════════════════════════════════════════════════════════
+// DASHBOARD
+// ═══════════════════════════════════════════════════════════════
+function renderDashboard() {
+  // KPI using current month or latest
+  const months = [...new Set(DATA.journal.map(j=>j.month).filter(Boolean))];
+  const latestMonth = months[months.length - 1] || 'مايو';
+  const s = getMonthSummary(latestMonth);
+  const totalAnnRev = sumAmount(DATA.journal.filter(j => j.type==='إيراد'||j.type==='تأمين فرع'));
+  const activeBranches = DATA.branches.filter(b => b.status==='نشط').length;
+  const activeEmps = DATA.employees.filter(e => e.status==='نشط').length;
+
+  document.getElementById('kpi-cards').innerHTML = `
+    <div class="stat-card">
+      <div class="label">💰 إيرادات ${latestMonth}</div>
+      <div class="value val-green">${fmt(s.rev)}</div>
+      <div class="sub">${fmtSYP(s.rev)}</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">📉 مصاريف ${latestMonth}</div>
+      <div class="value val-red">${fmt(s.total_exp)}</div>
+      <div class="sub">${fmtSYP(s.total_exp)}</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">📊 صافي الربح ${latestMonth}</div>
+      <div class="value ${s.net>=0?'val-green':'val-red'}">${fmt(s.net)}</div>
+      <div class="sub">${s.net>=0?'▲ ربح':'▼ خسارة'}</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">🏪 فروع نشطة</div>
+      <div class="value val-blue">${activeBranches}</div>
+      <div class="sub">من ${DATA.branches.length} فرع | ${activeEmps} موظف</div>
+    </div>`;
+
+  // Bar chart
+  buildBarChart();
+
+  // City revenues
+  const cityRev = groupBy(DATA.journal.filter(j=>j.type==='إيراد'), 'ref');
+  const cityEntries = Object.entries(cityRev).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const cityTotal = cityEntries.reduce((s,[,v])=>s+v,0);
+  document.getElementById('city-bars').innerHTML = cityEntries.map(([city,v]) => `
+    <div style="margin-bottom:10px">
+      <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px">
+        <span>${city}</span><span style="font-weight:600">${fmt(v)}</span>
+      </div>
+      <div class="progress-bar"><div class="progress-fill" style="width:${cityTotal?Math.round(v/cityTotal*100):0}%;background:#DAA520"></div></div>
+    </div>`).join('') || '<div class="empty">لا توجد بيانات</div>';
+
+  // Recent entries
+  const recent = [...DATA.journal].reverse().slice(0,8);
+  document.getElementById('recent-tbody').innerHTML = recent.map(j => `
+    <tr>
+      <td>${j.date}</td>
+      <td><span class="badge ${j.type==='إيراد'?'badge-green':j.type==='رواتب'?'badge-gold':'badge-red'}">${j.type}</span></td>
+      <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${j.desc}</td>
+      <td style="font-weight:600">${fmt(j.amount)}</td>
+      <td>${j.docId ? `<a class="voc-link" href="docs/${j.docId}.html" target="_blank">📎 ${j.docId}</a>` : '–'}</td>
+    </tr>`).join('');
+
+  renderPie();
+}
+
+function buildBarChart() {
+  const monthData = MONTHS.map(mo => {
+    const s = getMonthSummary(mo);
+    return { rev: s.rev, exp: s.total_exp, net: s.net };
+  });
+  const ctx = document.getElementById('barChart');
+  if (charts.bar) { charts.bar.destroy(); }
+  charts.bar = new Chart(ctx, {
+    type:'bar',
+    data:{
+      labels: MONTHS,
+      datasets:[
+        {label:'الإيرادات', data:monthData.map(d=>d.rev), backgroundColor:'rgba(29,158,117,0.8)', borderRadius:4},
+        {label:'المصاريف', data:monthData.map(d=>d.exp), backgroundColor:'rgba(226,75,74,0.8)', borderRadius:4},
+        {label:'الصافي', data:monthData.map(d=>d.net), backgroundColor:'rgba(218,165,32,0.8)', borderRadius:4, type:'line', fill:false, tension:.4, borderColor:'#B8860B', borderWidth:2, pointBackgroundColor:'#B8860B'}
+      ]
+    },
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{font:{size:11},boxWidth:12}}},
+      scales:{x:{ticks:{font:{size:10}}},y:{ticks:{callback:v=>'$'+Math.round(v).toLocaleString(),font:{size:10}}}}}
+  });
+}
+
+function renderPie() {
+  const mo = document.getElementById('pie-month-sel')?.value || 'مايو';
+  const expEntries = filterJournal('مصروف', mo);
+  const salEntries = filterJournal('رواتب', mo);
+  const cats = groupBy(expEntries, 'cat');
+  const salTotal = sumAmount(salEntries);
+  if (salTotal > 0) cats['رواتب'] = salTotal;
+  const labels = Object.keys(cats);
+  const vals = Object.values(cats);
+  const ctx = document.getElementById('pieChart');
+  if (charts.pie) { charts.pie.destroy(); }
+  charts.pie = new Chart(ctx, {
+    type:'doughnut',
+    data:{labels, datasets:[{data:vals, backgroundColor:PALETTE.slice(0,labels.length), borderWidth:2, borderColor:'#fff'}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{font:{size:10},boxWidth:10}}},cutout:'55%'}
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// JOURNAL
+// ═══════════════════════════════════════════════════════════════
+function renderJournal() {
+  const search = document.getElementById('jnl-search').value.toLowerCase();
+  const type   = document.getElementById('jnl-type-filter').value;
+  const month  = document.getElementById('jnl-month-filter').value;
+  let rows = DATA.journal.filter(j =>
+    (!type  || j.type  === type)  &&
+    (!month || j.month === month) &&
+    (!search || j.desc.toLowerCase().includes(search) || j.ref.toLowerCase().includes(search) || j.cat.toLowerCase().includes(search)));
+  const total = sumAmount(rows);
+  document.getElementById('jnl-tbody').innerHTML = rows.map((j,i) => `
+    <tr>
+      <td>${i+1}</td><td>${j.date}</td><td>${j.month}</td>
+      <td><span class="badge ${j.type==='إيراد'?'badge-green':j.type==='رواتب'?'badge-gold':'badge-red'}">${j.type}</span></td>
+      <td>${j.desc}</td>
+      <td><span class="badge badge-blue">${j.cat}</span></td>
+      <td style="font-weight:600;color:${j.type==='إيراد'?'var(--green)':'var(--red)'}">${fmt(j.amount)}</td>
+      <td>${j.ref}</td>
+      <td>${j.docId ? `<a class="voc-link" href="docs/${j.docId}.html" target="_blank">📎 ${j.docId}</a>` : '–'}</td>
+    </tr>`).join('') || '<tr><td colspan="9" class="empty">لا توجد نتائج</td></tr>';
+  document.getElementById('jnl-total').innerHTML = `<strong>الإجمالي (${rows.length} قيد):</strong> ${fmt(total)} | ${fmtSYP(total)}`;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// REVENUES
+// ═══════════════════════════════════════════════════════════════
+function renderRevenues() {
+  const month = document.getElementById('rev-month-filter').value;
+  const rows = DATA.journal.filter(j => (j.type==='إيراد'||j.type==='تأمين فرع') && (!month||j.month===month));
+  const total = sumAmount(rows);
+  const byMonth = groupBy(rows.filter(j=>j.type==='إيراد'), 'month');
+  const activeFees = sumAmount(DATA.branches.filter(b=>b.status==='نشط').map(b=>({amount:b.fee})));
+  document.getElementById('rev-kpis').innerHTML = `
+    <div class="stat-card"><div class="label">💰 إجمالي الإيرادات</div><div class="value val-green">${fmt(total)}</div></div>
+    <div class="stat-card"><div class="label">📦 عدد القيود</div><div class="value val-blue">${rows.length}</div></div>
+    <div class="stat-card"><div class="label">🏪 اشتراكات متوقعة/شهر</div><div class="value val-gold">${fmt(activeFees)}</div></div>
+    <div class="stat-card"><div class="label">📅 شهور مُسجَّلة</div><div class="value">${Object.keys(byMonth).length}</div></div>`;
+  document.getElementById('rev-tbody').innerHTML = rows.map(j => `
+    <tr>
+      <td>${j.date}</td><td>${j.desc}</td>
+      <td><span class="badge badge-blue">${j.cat}</span></td>
+      <td style="font-weight:600;color:var(--green)">${fmt(j.amount)}</td>
+      <td>${j.ref}</td>
+      <td>${j.docId ? `<a class="voc-link" href="docs/${j.docId}.html" target="_blank">📎 ${j.docId}</a>` : '–'}</td>
+    </tr>`).join('') || '<tr><td colspan="6" class="empty">لا توجد بيانات</td></tr>';
+}
+
+// ═══════════════════════════════════════════════════════════════
+// EXPENSES
+// ═══════════════════════════════════════════════════════════════
+function renderExpenses() {
+  const month = document.getElementById('exp-month-filter').value;
+  const rows = DATA.journal.filter(j => (j.type==='مصروف'||j.type==='رواتب') && (!month||j.month===month));
+  const expOnly = rows.filter(j=>j.type==='مصروف');
+  const salOnly = rows.filter(j=>j.type==='رواتب');
+  const total = sumAmount(rows);
+  document.getElementById('exp-kpis').innerHTML = `
+    <div class="stat-card"><div class="label">📉 إجمالي المصاريف</div><div class="value val-red">${fmt(total)}</div></div>
+    <div class="stat-card"><div class="label">🧾 مصاريف تشغيلية</div><div class="value val-red">${fmt(sumAmount(expOnly))}</div></div>
+    <div class="stat-card"><div class="label">💰 رواتب</div><div class="value val-gold">${fmt(sumAmount(salOnly))}</div></div>
+    <div class="stat-card"><div class="label">📦 عدد القيود</div><div class="value val-blue">${rows.length}</div></div>`;
+  document.getElementById('exp-tbody').innerHTML = rows.map(j => `
+    <tr>
+      <td>${j.date}</td><td>${j.desc}</td>
+      <td><span class="badge badge-red">${j.cat||j.type}</span></td>
+      <td style="font-weight:600;color:var(--red)">${fmt(j.amount)}</td>
+      <td>${j.ref}</td>
+      <td>${j.docId ? `<a class="voc-link" href="docs/${j.docId}.html" target="_blank">📎 ${j.docId}</a>` : '–'}</td>
+    </tr>`).join('') || '<tr><td colspan="6" class="empty">لا توجد بيانات</td></tr>';
+}
+
+// ═══════════════════════════════════════════════════════════════
+// SALARIES
+// ═══════════════════════════════════════════════════════════════
+function renderSalaries() {
+  const total = DATA.salaries.reduce((s,e)=>s+e.net,0);
+  document.getElementById('sal-total-badge').textContent = 'الإجمالي: ' + fmtUSD(total);
+  document.getElementById('sal-tbody').innerHTML = DATA.salaries.map((e,i) => `
+    <tr>
+      <td>${e.name}</td><td>${e.role}</td>
+      <td><span class="badge badge-blue">${e.dept}</span></td>
+      <td>${fmtUSD(e.base)}</td>
+      <td style="color:var(--green)">${e.allowance?fmtUSD(e.allowance):'–'}</td>
+      <td style="color:var(--red)">${e.deduction?fmtUSD(e.deduction):'–'}</td>
+      <td style="font-weight:700;color:#B8860B">${e.net?fmtUSD(e.net):'غير محدد'}</td>
+      <td style="color:var(--green)">${e.net?fmtSYP(e.net):'–'}</td>
+    </tr>`).join('') || '<tr><td colspan="8" class="empty">لا توجد بيانات</td></tr>';
+}
+
+// ═══════════════════════════════════════════════════════════════
+// BRANCHES
+// ═══════════════════════════════════════════════════════════════
+function renderBranches() {
+  const search = document.getElementById('br-search').value.toLowerCase();
+  const rows = DATA.branches.filter(b => !search || b.name.includes(search) || b.city.includes(search));
+  const active = rows.filter(b=>b.status==='نشط').length;
+  const totalFees = sumAmount(DATA.branches.filter(b=>b.status==='نشط').map(b=>({amount:b.fee})));
+  const cities = new Set(DATA.branches.map(b=>b.city)).size;
+  document.getElementById('br-kpis').innerHTML = `
+    <div class="stat-card"><div class="label">🏪 إجمالي الفروع</div><div class="value val-blue">${DATA.branches.length}</div></div>
+    <div class="stat-card"><div class="label">✅ فروع نشطة</div><div class="value val-green">${active}</div></div>
+    <div class="stat-card"><div class="label">💰 اشتراكات شهرية</div><div class="value val-gold">${fmt(totalFees)}</div></div>
+    <div class="stat-card"><div class="label">🗺️ عدد المدن</div><div class="value">${cities}</div></div>`;
+  document.getElementById('br-tbody').innerHTML = rows.map((b,i) => `
+    <tr>
+      <td>${i+1}</td>
+      <td><strong>${b.name}</strong></td>
+      <td><span class="badge badge-blue">${b.city}</span></td>
+      <td style="font-weight:600">${b.fee ? fmt(b.fee) : '<span class="badge badge-gray">غير محدد</span>'}</td>
+      <td>${b.insurance ? fmt(b.insurance) : '–'}</td>
+      <td>${b.date}</td>
+      <td><span class="badge ${b.status==='نشط'?'badge-green':'badge-gray'}">${b.status}</span></td>
+    </tr>`).join('') || '<tr><td colspan="7" class="empty">لا توجد نتائج</td></tr>';
+}
+
+// ═══════════════════════════════════════════════════════════════
+// EMPLOYEES
+// ═══════════════════════════════════════════════════════════════
+function renderEmployees() {
+  const active = DATA.employees.filter(e=>e.status==='نشط').length;
+  document.getElementById('emp-total-badge').textContent = `${active} موظف نشط`;
+  document.getElementById('emp-tbody').innerHTML = DATA.employees.map((e,i) => `
+    <tr>
+      <td>${i+1}</td>
+      <td><strong>${e.name}</strong></td>
+      <td>${e.role}</td>
+      <td><span class="badge badge-blue">${e.dept}</span></td>
+      <td style="font-weight:600;color:#0000EE">${e.salary ? fmtUSD(e.salary) : '–'}</td>
+      <td style="color:var(--green)">${e.salary ? fmtSYP(e.salary) : '–'}</td>
+      <td><span class="badge ${e.status==='نشط'?'badge-green':'badge-gray'}">${e.status}</span></td>
+    </tr>`).join('') || '<tr><td colspan="7" class="empty">لا توجد بيانات</td></tr>';
+}
+
+// ═══════════════════════════════════════════════════════════════
+// MONTHLY SUMMARY
+// ═══════════════════════════════════════════════════════════════
+function renderMonthly() {
+  let annRev=0,annExp=0,annSal=0,annTot=0,annNet=0;
+  document.getElementById('monthly-tbody').innerHTML = MONTHS.map(mo => {
+    const s = getMonthSummary(mo);
+    annRev+=s.rev; annExp+=s.exp; annSal+=s.sal; annTot+=s.total_exp; annNet+=s.net;
+    const hasData = s.rev||s.total_exp;
+    return `<tr style="${!hasData?'color:#ccc':''}">
+      <td style="font-weight:600">${mo}</td>
+      <td style="color:var(--green)">${s.rev?fmt(s.rev):'–'}</td>
+      <td style="color:var(--red)">${s.exp?fmt(s.exp):'–'}</td>
+      <td style="color:#B8860B">${s.sal?fmt(s.sal):'–'}</td>
+      <td style="color:var(--red)">${s.total_exp?fmt(s.total_exp):'–'}</td>
+      <td style="font-weight:700;color:${s.net>=0?'var(--green)':'var(--red)'}">${s.rev||s.total_exp?(s.net>=0?'+':'')+fmt(s.net):'–'}</td>
+      <td style="color:var(--sub);font-size:11px">${s.rev||s.total_exp?fmtSYP(s.net):'–'}</td>
+    </tr>`;
+  }).join('');
+  document.getElementById('monthly-tfoot').innerHTML = `
+    <td>الإجمالي</td>
+    <td style="color:var(--green)">${fmt(annRev)}</td>
+    <td style="color:var(--red)">${fmt(annExp)}</td>
+    <td style="color:#B8860B">${fmt(annSal)}</td>
+    <td style="color:var(--red)">${fmt(annTot)}</td>
+    <td style="color:${annNet>=0?'var(--green)':'var(--red)'}">${fmt(annNet)}</td>
+    <td style="font-size:11px">${fmtSYP(annNet)}</td>`;
+
+  // Net line chart
+  const netData = MONTHS.map(mo => getMonthSummary(mo).net);
+  const ctx = document.getElementById('netChart');
+  if (charts.net) charts.net.destroy();
+  charts.net = new Chart(ctx, {
+    type:'line',
+    data:{
+      labels:MONTHS,
+      datasets:[{
+        label:'صافي الربح / الخسارة',
+        data:netData,
+        borderColor:'#DAA520', backgroundColor:'rgba(218,165,32,0.1)',
+        borderWidth:2.5, fill:true, tension:.4,
+        pointBackgroundColor: netData.map(v=>v>=0?'#1D9E75':'#E24B4A'),
+        pointRadius:5
+      }]
+    },
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+      scales:{x:{ticks:{font:{size:10}}},
+        y:{ticks:{callback:v=>'$'+Math.round(v).toLocaleString(),font:{size:10}},
+           grid:{color:'rgba(0,0,0,0.05)'}}}}}
+  );
+}
+</script>
+</body>
+</html>
